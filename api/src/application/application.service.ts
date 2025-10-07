@@ -50,36 +50,32 @@ export class ApplicationsService {
       .exec();
   }
 
+  // application.service.ts
   async setStatus(
     id: string,
-    next: string,
-    actingEmployerId: string,
-    jobOwnerId: string,
+    next: string /* actingEmployerId, jobOwnerId махни ги */,
   ) {
-    if (actingEmployerId !== jobOwnerId)
-      throw new ForbiddenException('Not job owner');
-
     const app = await this.appModel.findById(id);
     if (!app) throw new NotFoundException('Application not found');
 
     const allowed = ALLOWED[app.status] ?? [];
-    if (!allowed.includes(next))
+    if (!allowed.includes(next)) {
       throw new BadRequestException(
         `Invalid transition ${app.status} -> ${next}`,
       );
+    }
 
-    // ако приемаме – увеличаваме acceptedCount и затваряме при seats
     if (next === 'accepted') {
       const job = await this.jobModel.findById(app.jobId);
       if (!job) throw new NotFoundException('Job not found');
       if (job.status === 'closed')
         throw new BadRequestException('Job is closed');
+
       const newCount = (job.acceptedCount ?? 0) + 1;
       if (newCount > job.seats) throw new BadRequestException('No free seats');
+
       job.acceptedCount = newCount;
-      if (newCount >= job.seats) {
-        job.status = 'assigned' as JobStatus;
-      }
+      if (newCount >= job.seats) job.status = 'assigned' as JobStatus;
       await job.save();
     }
 
@@ -87,6 +83,7 @@ export class ApplicationsService {
     await app.save();
     return app;
   }
+
   async markContractGenerated(applicationId: string) {
     const doc = await this.appModel.findById(applicationId);
     if (!doc) throw new NotFoundException();
@@ -109,5 +106,15 @@ export class ApplicationsService {
     doc.status = 'paid';
     await doc.save();
     return doc;
+  }
+  findByCandidate(candidateId: string) {
+    return this.appModel
+      .find({ candidateId: new Types.ObjectId(candidateId) })
+      .populate(
+        'jobId',
+        'title grossAmount dateFrom dateTo employerId employerName incomeCategory',
+      )
+      .lean()
+      .exec();
   }
 }

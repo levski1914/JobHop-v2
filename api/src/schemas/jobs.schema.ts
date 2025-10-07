@@ -15,12 +15,11 @@ export class Job {
 
   @Prop() locationText?: string;
 
-  // GeoJSON: { type: 'Point', coordinates: [lng, lat] }
+  // GeoJSON Point (без default, за да не се създава празен обект)
   @Prop({
     type: {
       type: String,
       enum: ['Point'],
-      default: 'Point',
     },
   })
   location?: { type: 'Point'; coordinates: [number, number] };
@@ -38,7 +37,6 @@ export class Job {
   })
   incomeCategory: IncomeCategory;
 
-  // seats/broiach
   @Prop({ default: 1 }) seats: number;
   @Prop({ default: 0 }) acceptedCount: number;
 
@@ -49,13 +47,11 @@ export class Job {
   })
   status: JobStatus;
 
-  @Prop({ type: String }) employerName?: string;
+  @Prop() employerName?: string;
 }
-
 export const JobSchema = SchemaFactory.createForClass(Job);
 
 // Индекси
 JobSchema.index({ status: 1, dateFrom: 1 });
 JobSchema.index({ grossAmount: 1 });
-// 2dsphere индекс (ако ползваш вложеното поле "location")
 JobSchema.index({ location: '2dsphere' });

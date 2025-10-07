@@ -12,7 +12,13 @@ import { ApplicationsService } from './application.service';
 import { UpdateStatusDto } from './dto/update-status.dto';
 import { Roles } from 'src/auth/roles.decorator';
 import { JobOwnerGuard } from 'src/common/guards/job-owner.guard';
-
+import { Public } from 'src/auth/public.decorator';
+import { JwtAuthGuard } from 'src/auth/jwt.guard';
+import { RolesGuard } from 'src/auth/roles.guard';
+function uid(req: any) {
+  return req.user?._id ?? req.user?.sub ?? req.user?.id;
+}
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('applications')
 export class ApplicationsController {
   constructor(private readonly service: ApplicationsService) {}
@@ -20,7 +26,7 @@ export class ApplicationsController {
   @Roles('candidate')
   @Post(':jobId/apply')
   apply(@Param('jobId') jobId: string, @Req() req: any) {
-    return this.service.apply(jobId, req.user._id);
+    return this.service.apply(jobId, uid(req));
   }
 
   @Get('/job/:jobId')
@@ -31,12 +37,15 @@ export class ApplicationsController {
   @Roles('employer')
   @UseGuards(JobOwnerGuard)
   @Patch(':id/status')
-  setStatus(
-    @Param('id') id: string,
-    @Body() dto: UpdateStatusDto,
-    @Req() req: any,
-  ) {
-    // req.jobOwnerId трябва да идва от guard/pipe, който валидира, че текущият user е employer-собственик на job-а.
-    return this.service.setStatus(id, dto.status, req.user._id, req.jobOwnerId);
+  setStatus(@Param('id') id: string, @Body() dto: UpdateStatusDto) {
+    return this.service.setStatus(id, dto.status);
+  }
+
+  @Roles('candidate')
+  @Get('me')
+  myApplications(@Req() req: any) {
+    const id = uid(req);
+    console.log('myApplications for user:', id);
+    return this.service.findByCandidate(id);
   }
 }

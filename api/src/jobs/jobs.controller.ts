@@ -24,10 +24,20 @@ export class JobsController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @Post()
   @Roles('employer')
+  @Post()
   create(@Req() req: any, @Body() dto: CreateJobDto) {
-    return this.jobs.create(req.user.sub, dto);
+    const uid = req.user?._id ?? req.user?.sub ?? req.user?.id;
+    return this.jobs.create(uid, dto);
+  }
+
+  // 👉 ПО-СПЕЦИФИЧНИЯТ РУТ ПРЕДИ ПАРАМЕТРИЗИРАНИЯ
+  @UseGuards(JwtAuthGuard)
+  @Roles('employer')
+  @Get('me')
+  myJobs(@Req() req: any) {
+    const uid = req.user?._id ?? req.user?.sub ?? req.user?.id;
+    return this.jobs.findByEmployer(uid);
   }
 
   @Public()

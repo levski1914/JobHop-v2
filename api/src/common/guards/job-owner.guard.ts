@@ -1,27 +1,44 @@
+// src/common/guards/job-owner.guard.ts
 import {
   CanActivate,
   ExecutionContext,
   Injectable,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import {
+  Application,
+  ApplicationDocument,
+} from 'src/schemas/application.schema';
+import { Job, JobDocument } from 'src/schemas/jobs.schema';
 
 @Injectable()
 export class JobOwnerGuard implements CanActivate {
-  constructor(@InjectModel('Job') private jobModel: Model<any>) {}
-  async canActivate(ctx: ExecutionContext) {
+  constructor(
+    @InjectModel(Application.name)
+    private readonly appModel: Model<ApplicationDocument>,
+    @InjectModel(Job.name) private readonly jobModel: Model<JobDocument>,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest();
-    const jobId = req.params.jobId || req.body.jobId || req.query.jobId;
-    if (!jobId) return true; // няма job контекст
-    const job = await this.jobModel
-      .findById(new Types.ObjectId(jobId), { employerId: 1 })
-      .lean<{ employerId?: Types.ObjectId }>();
-    if (!job || !job.employerId) throw new ForbiddenException('Job not found');
-    req.jobOwnerId = String(job.employerId);
-    // пример: само employer може да пипа статуса
-    if (req.method !== 'GET' && String(req.user._id) !== String(job.employerId))
+    const appId = req.params.id; // PATCH /applications/:id/status
+    const uid = req.user?._id ?? req.user?.sub ?? req.user?.id;
+
+    const app = await this.appModel.findById(appId).lean();
+    if (!app) throw new NotFoundException('Application not found');
+
+    const job = await this.jobModel.findById(app.jobId).lean();
+    if (!job) throw new NotFoundException('Job not found');
+
+    if (String(job.employerId) !== String(uid)) {
       throw new ForbiddenException('Not job owner');
+    }
+
+    // ще го използваме по-надолу ако искаме
+    req.jobOwnerId = String(job.employerId);
     return true;
   }
 }

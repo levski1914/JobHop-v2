@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { api, setAuth } from "@/lib/api";
 import { calcNet, INCOME_CATEGORIES } from "@jobhop/shared";
+import ApplyButton from "@/components/ApplyButton";
 
 type Job = {
   _id: string;
@@ -139,12 +140,7 @@ export default function JobDetail() {
             </div>
           </div>
 
-          <button
-            className="w-full mt-4 px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-            onClick={() => alert("Кандидатстването идва в следващия спринт 🚀")}
-          >
-            Кандидатствай
-          </button>
+          <ApplyButton jobId={job._id} />
 
           <p className="text-xs text-gray-500 mt-2">
             * НПР = нормативно признати разходи. Осигуровките са ориентировъчни

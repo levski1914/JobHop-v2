@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@jobhop/shared": "^0.0.1",
+    "@stripe/react-stripe-js": "^5.0.0",
+    "@stripe/stripe-js": "^8.0.0",
     "axios": "^1.12.2",
     "next": "15.5.4",
     "react": "19.1.0",

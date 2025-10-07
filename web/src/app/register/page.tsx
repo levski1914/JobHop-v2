@@ -7,7 +7,7 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [role, setRole] = useState<"worker" | "employer">("worker");
+  const [role, setRole] = useState<"candidate" | "employer">("candidate");
   const [err, setErr] = useState<string | undefined>();
   const router = useRouter();
 

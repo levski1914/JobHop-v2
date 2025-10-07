@@ -1,3 +1,4 @@
+// src/auth/auth.service.ts
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import * as bcrypt from 'bcrypt';
@@ -17,14 +18,16 @@ export class AuthService {
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) throw new UnauthorizedException('Invalid credentials');
 
-    const token = await this.jwt.signAsync({
-      sub: user._id.toString(),
+    const payload = {
+      _id: user._id.toString(), // 👈 ключово: _id вместо sub
       email: user.email,
-      role: user.role,
-    });
+      role: (user.role || 'worker').toLowerCase(),
+    };
+
+    const token = await this.jwt.signAsync(payload);
     return {
-      access_token: token,
-      user: { id: user._id, email: user.email, role: user.role },
+      access_token: token, // може и token, фронтът ти го чете така или иначе
+      user: { _id: user._id, email: user.email, role: payload.role },
     };
   }
 }
