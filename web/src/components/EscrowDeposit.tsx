@@ -1,4 +1,3 @@
-// web/components/EscrowDeposit.tsx
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -6,67 +5,96 @@ import { loadStripe } from "@stripe/stripe-js";
 import {
   Elements,
   PaymentElement,
-  useElements,
   useStripe,
+  useElements,
 } from "@stripe/react-stripe-js";
 
-const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PK!);
+const stripePromise = loadStripe(
+  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
+);
 
-function Checkout({ clientSecret }: { clientSecret: string }) {
-  const stripe = useStripe();
-  const elements = useElements();
+type Props = {
+  jobId: string;
+  amount: number; // BGN (примерно 50)
+  employerId: string;
+};
+
+export default function EscrowDeposit({ jobId, amount, employerId }: Props) {
+  const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function pay() {
-    if (!stripe || !elements) return;
-    setLoading(true);
-    const { error } = await stripe.confirmPayment({
-      elements,
-      confirmParams: { return_url: window.location.href },
-    });
-    if (error) alert(error.message);
-    setLoading(false);
-  }
+  // 1) Създаваме PaymentIntent и вземаме clientSecret
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      setLoading(true);
+      try {
+        const { data } = await api.post(`/payments/escrow/${jobId}/deposit`, {
+          amount,
+          employerId,
+        });
+        if (mounted) setClientSecret(data.clientSecret);
+      } finally {
+        setLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [jobId, amount, employerId]);
+
+  if (loading && !clientSecret) return <div>Зареждане…</div>;
+  if (!clientSecret) return <div>Грешка: няма clientSecret</div>;
 
   return (
-    <div>
-      <PaymentElement />
-      <button
-        className="btn btn-primary mt-3"
-        onClick={pay}
-        disabled={!stripe || loading}
-      >
-        Плати
-      </button>
-    </div>
+    <Elements
+      key={clientSecret} // <-- важно
+      stripe={stripePromise}
+      options={{ clientSecret, appearance: { theme: "stripe" }, locale: "bg" }}
+    >
+      <CheckoutForm />
+    </Elements>
   );
 }
 
-export default function EscrowDeposit({
-  jobId,
-  amount,
-  employerId,
-}: {
-  jobId: string;
-  amount: number;
-  employerId: string;
-}) {
-  const [clientSecret, setClientSecret] = useState<string>();
+// вътрешна форма: има монтиран <PaymentElement/> и потвърждава плащането
+function CheckoutForm() {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [submitting, setSubmitting] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      const { data } = await api.post(`/payments/escrow/${jobId}/deposit`, {
-        amount,
-        employerId,
-      });
-      setClientSecret(data.clientSecret);
-    })();
-  }, [jobId, amount, employerId]);
+  const pay = async () => {
+    setMsg(null);
+    if (!stripe || !elements) return; // още се инициализират
 
-  if (!clientSecret) return null;
+    setSubmitting(true);
+    const { error } = await stripe.confirmPayment({
+      elements,
+      confirmParams: {
+        // важно при redirect-базирани методи
+        return_url: `${window.location.origin}/profile?payment=ok`,
+      },
+      // ако искаш да забраниш redirect-и и да си само с карти, махни confirmParams и на backend:
+      // automatic_payment_methods: { enabled: true, allow_redirects: 'never' }
+    });
+    setSubmitting(false);
+
+    if (error) setMsg(error.message || "Плащането не можа да бъде потвърдено.");
+    else setMsg("Успех! Ако имаш redirect, ще се върнеш към профила.");
+  };
+
   return (
-    <Elements stripe={stripePromise} options={{ clientSecret }}>
-      <Checkout clientSecret={clientSecret} />
-    </Elements>
+    <div className="space-y-3">
+      <PaymentElement /> {/* <-- това задължително трябва да е монтирано */}
+      <button
+        className="btn btn-primary"
+        onClick={pay}
+        disabled={!stripe || !elements || submitting}
+      >
+        {submitting ? "Потвърждаване…" : "Плати"}
+      </button>
+      {msg && <div className="text-sm opacity-70">{msg}</div>}
+    </div>
   );
 }

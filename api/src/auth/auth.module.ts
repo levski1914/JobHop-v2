@@ -7,7 +7,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 @Module({
   imports: [
     UsersModule,
-    ConfigModule, // за да инжектираме ConfigService
+    ConfigModule.forRoot({ isGlobal: true }), // за да инжектираме ConfigService
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

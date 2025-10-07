@@ -44,7 +44,7 @@ export class PaymentsService {
     const pi = await this.stripe.paymentIntents.create({
       amount: Math.round(amountBGN * 100),
       currency: 'bgn',
-      automatic_payment_methods: { enabled: true },
+      automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
       metadata: { jobId, employerId },
     });
     const escrow = await this.escrowModel.create({
