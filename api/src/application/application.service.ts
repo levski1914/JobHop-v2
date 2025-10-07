@@ -1,49 +1,113 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { Application } from '../schemas/application.schema';
-import { CreateApplicationDto } from './dto/create-application.dto';
+import {
+  Application,
+  ApplicationDocument,
+} from '../schemas/application.schema';
+import { Job, JobStatus } from 'src/schemas/jobs.schema';
+
+const ALLOWED: Record<string, string[]> = {
+  applied: ['accepted', 'rejected'],
+  accepted: ['contract_generated', 'rejected', 'cancelled'],
+  contract_generated: ['completed', 'cancelled'],
+  completed: ['paid'],
+  paid: [],
+  rejected: [],
+  cancelled: [],
+};
 
 @Injectable()
 export class ApplicationsService {
   constructor(
     @InjectModel(Application.name)
-    private applicationModel: Model<Application>,
+    private readonly appModel: Model<ApplicationDocument>,
+    @InjectModel(Job.name) private readonly jobModel: Model<Job>,
   ) {}
-
   async apply(jobId: string, candidateId: string) {
-    const exists = await this.applicationModel.findOne({ jobId, candidateId });
-    if (exists) throw new BadRequestException('Already applied');
-
-    return this.applicationModel.create({
-      jobId: new Types.ObjectId(jobId),
-      candidateId: new Types.ObjectId(candidateId),
-      status: 'applied',
-    });
+    try {
+      return await this.appModel.create({
+        jobId: new Types.ObjectId(jobId),
+        candidateId: new Types.ObjectId(candidateId),
+        status: 'applied',
+      });
+    } catch (e) {
+      if (e?.code === 11000)
+        throw new BadRequestException('Already applied to this job');
+      throw e;
+    }
   }
 
-  async findByJob(jobId: string) {
-    return this.applicationModel
-      .find({ jobId })
+  findByJob(jobId: string) {
+    return this.appModel
+      .find({ jobId: new Types.ObjectId(jobId) })
       .populate('candidateId', 'email profile')
       .exec();
   }
 
-  async updateStatus(id: string, status: string) {
-    const valid = [
-      'applied',
-      'accepted',
-      'contract_generated',
-      'completed',
-      'paid',
-      'rejected',
-    ];
-    if (!valid.includes(status))
-      throw new BadRequestException('Invalid status');
-    return this.applicationModel.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true },
-    );
+  async setStatus(
+    id: string,
+    next: string,
+    actingEmployerId: string,
+    jobOwnerId: string,
+  ) {
+    if (actingEmployerId !== jobOwnerId)
+      throw new ForbiddenException('Not job owner');
+
+    const app = await this.appModel.findById(id);
+    if (!app) throw new NotFoundException('Application not found');
+
+    const allowed = ALLOWED[app.status] ?? [];
+    if (!allowed.includes(next))
+      throw new BadRequestException(
+        `Invalid transition ${app.status} -> ${next}`,
+      );
+
+    // ако приемаме – увеличаваме acceptedCount и затваряме при seats
+    if (next === 'accepted') {
+      const job = await this.jobModel.findById(app.jobId);
+      if (!job) throw new NotFoundException('Job not found');
+      if (job.status === 'closed')
+        throw new BadRequestException('Job is closed');
+      const newCount = (job.acceptedCount ?? 0) + 1;
+      if (newCount > job.seats) throw new BadRequestException('No free seats');
+      job.acceptedCount = newCount;
+      if (newCount >= job.seats) {
+        job.status = 'assigned' as JobStatus;
+      }
+      await job.save();
+    }
+
+    app.status = next as any;
+    await app.save();
+    return app;
+  }
+  async markContractGenerated(applicationId: string) {
+    const doc = await this.appModel.findById(applicationId);
+    if (!doc) throw new NotFoundException();
+    if (!ALLOWED[doc.status].includes('contract_generated')) {
+      throw new BadRequestException(
+        `Invalid transition ${doc.status} -> contract_generated`,
+      );
+    }
+    doc.status = 'contract_generated';
+    await doc.save();
+    return doc;
+  }
+
+  async markPaid(applicationId: string) {
+    const doc = await this.appModel.findById(applicationId);
+    if (!doc) throw new NotFoundException();
+    if (!ALLOWED[doc.status].includes('paid')) {
+      throw new BadRequestException(`Invalid transition ${doc.status} -> paid`);
+    }
+    doc.status = 'paid';
+    await doc.save();
+    return doc;
   }
 }

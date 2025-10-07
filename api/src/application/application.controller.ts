@@ -1,23 +1,42 @@
-import { Controller, Post, Get, Patch, Param, Body, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApplicationsService } from './application.service';
-import { CreateApplicationDto } from './dto/create-application.dto';
+import { UpdateStatusDto } from './dto/update-status.dto';
+import { Roles } from 'src/auth/roles.decorator';
+import { JobOwnerGuard } from 'src/common/guards/job-owner.guard';
 
 @Controller('applications')
 export class ApplicationsController {
   constructor(private readonly service: ApplicationsService) {}
 
+  @Roles('candidate')
   @Post(':jobId/apply')
-  async apply(@Param('jobId') jobId: string, @Req() req) {
+  apply(@Param('jobId') jobId: string, @Req() req: any) {
     return this.service.apply(jobId, req.user._id);
   }
 
   @Get('/job/:jobId')
-  async byJob(@Param('jobId') jobId: string) {
+  list(@Param('jobId') jobId: string) {
     return this.service.findByJob(jobId);
   }
 
-  @Patch('/:id/status')
-  async setStatus(@Param('id') id: string, @Body() body: { status: string }) {
-    return this.service.updateStatus(id, body.status);
+  @Roles('employer')
+  @UseGuards(JobOwnerGuard)
+  @Patch(':id/status')
+  setStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateStatusDto,
+    @Req() req: any,
+  ) {
+    // req.jobOwnerId трябва да идва от guard/pipe, който валидира, че текущият user е employer-собственик на job-а.
+    return this.service.setStatus(id, dto.status, req.user._id, req.jobOwnerId);
   }
 }

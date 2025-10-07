@@ -1,8 +1,18 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export type ApplicationDocument = HydratedDocument<Application>;
+export type ApplicationStatus =
+  | 'applied'
+  | 'accepted'
+  | 'contract_generated'
+  | 'completed'
+  | 'paid'
+  | 'rejected'
+  | 'cancelled';
 
 @Schema({ timestamps: true })
-export class Application extends Document {
+export class Application {
   @Prop({ type: Types.ObjectId, ref: 'Job', required: true })
   jobId: Types.ObjectId;
 
@@ -18,11 +28,15 @@ export class Application extends Document {
       'completed',
       'paid',
       'rejected',
+      'cancelled',
     ],
     default: 'applied',
   })
-  status: string;
+  status: ApplicationStatus;
 
   @Prop() notes?: string;
 }
 export const ApplicationSchema = SchemaFactory.createForClass(Application);
+
+ApplicationSchema.index({ jobId: 1, candidateId: 1 }, { unique: true });
+ApplicationSchema.index({ jobId: 1, status: 1 });
