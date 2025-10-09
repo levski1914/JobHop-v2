@@ -35,6 +35,8 @@ export class Application {
   status: ApplicationStatus;
 
   @Prop() notes?: string;
+  @Prop() contractKey?: string; // напр. "contracts/contract-<id>-<ts>.pdf"
+  @Prop() contractUrl?: string; // по избор: временен подписан линк (може и да не се кешира)
 }
 export const ApplicationSchema = SchemaFactory.createForClass(Application);
 

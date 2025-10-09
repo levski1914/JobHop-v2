@@ -14,9 +14,14 @@ export class ContractsController {
     @Param('applicationId') applicationId: string,
     @Body() body: any,
   ) {
-    // body трябва да включва employerName, candidateName, jobTitle, gross, net, npr, taxRate
     const res = await this.svc.generateAndStore({ applicationId, ...body });
+
+    // запиши ключ (и по желание URL)
+    await this.apps.attachContract(applicationId, res.key, res.url);
+
+    // обнови статуса
     await this.apps.markContractGenerated(applicationId);
-    return res;
+
+    return res; // frontend-ът пак ще види url веднага
   }
 }

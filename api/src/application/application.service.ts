@@ -11,6 +11,7 @@ import {
   ApplicationDocument,
 } from '../schemas/application.schema';
 import { Job, JobStatus } from 'src/schemas/jobs.schema';
+import { ContractsService } from 'src/contracts/contracts.service';
 
 const ALLOWED: Record<string, string[]> = {
   applied: ['accepted', 'rejected'],
@@ -28,6 +29,7 @@ export class ApplicationsService {
     @InjectModel(Application.name)
     private readonly appModel: Model<ApplicationDocument>,
     @InjectModel(Job.name) private readonly jobModel: Model<Job>,
+    private readonly contracts: ContractsService, // <-- инжектирай
   ) {}
   async apply(jobId: string, candidateId: string) {
     try {
@@ -41,6 +43,12 @@ export class ApplicationsService {
         throw new BadRequestException('Already applied to this job');
       throw e;
     }
+  }
+  async attachContract(applicationId: string, key: string, url?: string) {
+    await this.appModel.updateOne(
+      { _id: new Types.ObjectId(applicationId) },
+      { $set: { contractKey: key, ...(url ? { contractUrl: url } : {}) } },
+    );
   }
 
   findByJob(jobId: string) {
@@ -107,8 +115,8 @@ export class ApplicationsService {
     await doc.save();
     return doc;
   }
-  findByCandidate(candidateId: string) {
-    return this.appModel
+  async findByCandidate(candidateId: string) {
+    const list = await this.appModel
       .find({ candidateId: new Types.ObjectId(candidateId) })
       .populate(
         'jobId',
@@ -116,5 +124,19 @@ export class ApplicationsService {
       )
       .lean()
       .exec();
+
+    // ако имаш ключ – подпиши временен линк за сваляне (напр. 1 час)
+    for (const a of list) {
+      if (a.contractKey && !a.contractUrl) {
+        try {
+          a.contractUrl = await this.contracts['getDownloadUrl'](
+            a.contractKey,
+            3600,
+          );
+        } catch {}
+      }
+    }
+
+    return list;
   }
 }

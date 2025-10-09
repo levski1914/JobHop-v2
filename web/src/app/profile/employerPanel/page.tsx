@@ -12,6 +12,7 @@ export default function EmployerPanel() {
   const [appsByJob, setAppsByJob] = useState<Record<string, any[]>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+
   const load = async () => {
     setLoading(true);
     const { data } = await api.get("/jobs/me");
@@ -80,16 +81,17 @@ export default function EmployerPanel() {
                       a?.candidateId?.profile?.name ||
                       a?.candidateId?.email ||
                       "Кандидат";
+
                     const canAccept = a.status === "applied" && seatsLeft > 0;
                     const canReject = a.status === "applied";
                     const canGen = a.status === "accepted";
-                    const canMarkCompleted = a.status === "contract_generated";
+                    const canPay = a.status === "contract_generated";
                     const canRelease =
                       a.status === "completed" &&
                       a?.candidateId?.stripe?.accountId;
 
                     const disableWhile = (id: string) => busy === id;
-                    const set = (fn: () => Promise<any>) => async () => {
+                    const run = (fn: () => Promise<any>) => async () => {
                       try {
                         setBusy(a._id);
                         await fn();
@@ -101,6 +103,29 @@ export default function EmployerPanel() {
                       }
                     };
 
+                    const Stepper = () => (
+                      <div className="mt-2 flex flex-wrap gap-1 text-xs">
+                        {[
+                          "applied",
+                          "accepted",
+                          "contract_generated",
+                          "completed",
+                          "paid",
+                        ].map((s) => (
+                          <span
+                            key={s}
+                            className={`px-2 py-0.5 rounded-full border ${
+                              a.status === s
+                                ? "bg-blue-100 border-blue-400"
+                                : "border-zinc-300"
+                            }`}
+                          >
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    );
+
                     return (
                       <div key={a._id} className="rounded-xl border p-3">
                         <div className="flex items-start justify-between gap-3">
@@ -109,37 +134,43 @@ export default function EmployerPanel() {
                             <div className="mt-1 flex items-center gap-2 text-sm text-zinc-600">
                               <StatusBadge status={a.status} />
                             </div>
+                            <Stepper />
                           </div>
-                          <div className="flex flex-wrap gap-2">
-                            {canAccept && (
-                              <button
-                                className="btn btn-primary"
-                                disabled={disableWhile(a._id)}
-                                onClick={set(() =>
-                                  api.patch(`/applications/${a._id}/status`, {
-                                    status: "accepted",
-                                  })
-                                )}
-                              >
-                                Приеми
-                              </button>
-                            )}
-                            {canReject && (
-                              <button
-                                className="btn"
-                                disabled={disableWhile(a._id)}
-                                onClick={set(() =>
-                                  api.patch(`/applications/${a._id}/status`, {
-                                    status: "rejected",
-                                  })
-                                )}
-                              >
-                                Откажи
-                              </button>
-                            )}
-                          </div>
+
+                          {/* Контроли за applied */}
+                          {(canAccept || canReject) && (
+                            <div className="flex flex-wrap gap-2">
+                              {canAccept && (
+                                <button
+                                  className="btn btn-primary"
+                                  disabled={disableWhile(a._id)}
+                                  onClick={run(() =>
+                                    api.patch(`/applications/${a._id}/status`, {
+                                      status: "accepted",
+                                    })
+                                  )}
+                                >
+                                  Приеми
+                                </button>
+                              )}
+                              {canReject && (
+                                <button
+                                  className="btn"
+                                  disabled={disableWhile(a._id)}
+                                  onClick={run(() =>
+                                    api.patch(`/applications/${a._id}/status`, {
+                                      status: "rejected",
+                                    })
+                                  )}
+                                >
+                                  Откажи
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
 
+                        {/* Блок: accepted → генериране на договор */}
                         {canGen && (
                           <div className="mt-3 space-y-2">
                             <GenerateContractButton
@@ -149,7 +180,7 @@ export default function EmployerPanel() {
                                 candidateName: name,
                                 jobTitle: job.title,
                                 gross: job.grossAmount,
-                                net: undefined,
+                                net: job.net,
                                 npr:
                                   job.incomeCategory === "service_25"
                                     ? 0.25
@@ -162,7 +193,7 @@ export default function EmployerPanel() {
                             <button
                               className="btn"
                               disabled={disableWhile(a._id)}
-                              onClick={set(() =>
+                              onClick={run(() =>
                                 api.patch(`/applications/${a._id}/status`, {
                                   status: "contract_generated",
                                 })
@@ -173,7 +204,8 @@ export default function EmployerPanel() {
                           </div>
                         )}
 
-                        {canMarkCompleted && (
+                        {/* Блок: contract_generated → депозит + mark completed */}
+                        {canPay && (
                           <div className="mt-3 space-y-2">
                             <EscrowDeposit
                               jobId={job._id}
@@ -183,7 +215,7 @@ export default function EmployerPanel() {
                             <button
                               className="btn"
                               disabled={disableWhile(a._id)}
-                              onClick={set(() =>
+                              onClick={run(() =>
                                 api.patch(`/applications/${a._id}/status`, {
                                   status: "completed",
                                 })
@@ -194,6 +226,7 @@ export default function EmployerPanel() {
                           </div>
                         )}
 
+                        {/* Блок: completed → освобождаване към кандидата */}
                         {canRelease && (
                           <div className="mt-3">
                             <ReleaseButton
@@ -208,11 +241,23 @@ export default function EmployerPanel() {
                           </div>
                         )}
 
+                        {/* Инфо за платено */}
                         {a.status === "paid" && (
                           <div className="mt-2 text-sm font-medium text-emerald-700">
                             Изплатено ✔
                           </div>
                         )}
+
+                        {/* Fallback – винаги да има нещо видимо */}
+                        {!canAccept &&
+                          !canGen &&
+                          !canPay &&
+                          !canRelease &&
+                          a.status !== "paid" && (
+                            <div className="mt-2 text-sm text-zinc-500">
+                              Статус: {a.status}
+                            </div>
+                          )}
                       </div>
                     );
                   })}

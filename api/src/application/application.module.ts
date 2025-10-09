@@ -4,6 +4,7 @@ import { ApplicationsController } from './application.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Application, ApplicationSchema } from 'src/schemas/application.schema';
 import { Job, JobSchema } from 'src/schemas/jobs.schema';
+import { ContractsService } from 'src/contracts/contracts.service';
 
 @Module({
   imports: [
@@ -12,7 +13,7 @@ import { Job, JobSchema } from 'src/schemas/jobs.schema';
     ]),
     MongooseModule.forFeature([{ name: Job.name, schema: JobSchema }]),
   ],
-  providers: [ApplicationsService],
+  providers: [ApplicationsService, ContractsService],
   controllers: [ApplicationsController],
   exports: [ApplicationsService],
 })

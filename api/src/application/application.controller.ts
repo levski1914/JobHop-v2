@@ -45,7 +45,7 @@ export class ApplicationsController {
   @Get('me')
   myApplications(@Req() req: any) {
     const id = uid(req);
-    console.log('myApplications for user:', id);
+    // console.log('myApplications for user:', id);
     return this.service.findByCandidate(id);
   }
 }
